@@ -3,7 +3,9 @@ import { Check, Copy, Download, FileCode2, ShieldCheck } from 'lucide-react';
 import {
   buildAuditReportJson,
   buildGeoJson,
+  buildGeorefDxf,
   buildKml,
+  buildPrjUtm,
   buildPrjWebMercator,
   buildPrjWgs84,
   buildWorldFile,
@@ -16,29 +18,38 @@ interface ExportViewProps {
   dxf: ParsedDxf | null;
   visibleLayers: Set<string>;
   onToggleLayer: (layer: string) => void;
+  onSetAllLayers: (checked: boolean) => void;
   gcps: GroundControlPoint[];
   solution: GeorefSolution | null;
   transformedEntities: TransformedEntity[];
 }
 
-type FormatTab = 'geojson' | 'kml' | 'wld' | 'prj' | 'audit';
+type FormatTab = 'dxf' | 'geojson' | 'kml' | 'wld' | 'prj' | 'audit';
 
 export function ExportView({
   dxf,
   visibleLayers,
   onToggleLayer,
+  onSetAllLayers,
   gcps,
   solution,
   transformedEntities,
 }: ExportViewProps) {
-  const [format, setFormat] = useState<FormatTab>('geojson');
+  const [format, setFormat] = useState<FormatTab>('dxf');
   const [copied, setCopied] = useState(false);
 
   const baseName = useMemo(() => (dxf ? dxf.fileName.replace(/\.dxf$/i, '') : 'drawing'), [dxf]);
 
   const outputs = useMemo(() => {
     if (!dxf || !solution) return null;
+    const utmZone = detectUtmZone(solution.origin);
     return {
+      dxf: {
+        label: `Georef DXF (UTM ${utmZone.zone}${utmZone.hemisphere})`,
+        fileName: `${baseName}_utm${utmZone.zone}${utmZone.hemisphere}.dxf`,
+        mime: 'application/dxf;charset=utf-8',
+        content: buildGeorefDxf(transformedEntities, solution),
+      },
       geojson: {
         label: 'GeoJSON (WGS84)',
         fileName: `${baseName}_georef.geojson`,
@@ -59,9 +70,10 @@ export function ExportView({
       },
       prj: {
         label: 'Projection (.prj)',
-        fileName: `${baseName}.prj`,
+        fileName: `${baseName}_utm${utmZone.zone}${utmZone.hemisphere}.prj`,
         mime: 'text/plain;charset=utf-8',
-        content: buildPrjWgs84(),
+        content: buildPrjUtm(utmZone),
+        wgs84Prj: buildPrjWgs84(),
         mercatorPrj: buildPrjWebMercator(),
       },
       audit: {
@@ -135,7 +147,17 @@ export function ExportView({
 
       <div className="export-layout">
         <div className="card export-sidebar">
-          <h3>Included CAD Layers</h3>
+          <div className="layer-head-row">
+            <h3>Included CAD Layers</h3>
+            <div className="layer-quick-btns">
+              <button type="button" className="btn tiny" onClick={() => onSetAllLayers(true)}>
+                All
+              </button>
+              <button type="button" className="btn tiny" onClick={() => onSetAllLayers(false)}>
+                None
+              </button>
+            </div>
+          </div>
           <div className="layer-checks">
             {dxf.layers.map((layer) => (
               <label key={layer} className="check-row">
@@ -154,6 +176,20 @@ export function ExportView({
             <button
               type="button"
               className="btn primary"
+              onClick={() => downloadTextFile(outputs.dxf.content, outputs.dxf.fileName, outputs.dxf.mime)}
+            >
+              <Download size={14} /> Download Georef DXF (UTM)
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => downloadTextFile(outputs.prj.content, outputs.prj.fileName, outputs.prj.mime)}
+            >
+              <Download size={14} /> Download UTM .prj (EPSG:{utm.epsg})
+            </button>
+            <button
+              type="button"
+              className="btn"
               onClick={() => downloadTextFile(outputs.geojson.content, outputs.geojson.fileName, outputs.geojson.mime)}
             >
               <Download size={14} /> Download GeoJSON (.geojson)

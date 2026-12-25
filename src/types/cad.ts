@@ -8,7 +8,7 @@ export interface LatLng {
   lng: number;
 }
 
-export type DxfEntityKind = 'LINE' | 'POLYLINE' | 'CIRCLE' | 'ARC' | 'POINT' | 'TEXT';
+export type DxfEntityKind = 'LINE' | 'POLYLINE' | 'CIRCLE' | 'ARC' | 'ELLIPSE' | 'SPLINE' | 'POINT' | 'TEXT';
 
 export interface DxfEntity {
   id: string;

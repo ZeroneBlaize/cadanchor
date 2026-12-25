@@ -642,6 +642,51 @@ body,
   flex-wrap: wrap;
 }
 
+.gcp-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.coord-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.coord-input {
+  width: 78px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.coord-input.wide {
+  width: 96px;
+}
+
+.layer-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.layer-head-row h3 {
+  margin: 0;
+}
+
+.layer-quick-btns {
+  display: flex;
+  gap: 4px;
+}
+
 .dock-warning {
   display: flex;
   align-items: center;

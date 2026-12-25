@@ -17,6 +17,7 @@ import { ExportView } from './components/ExportView';
 import { MapPane } from './components/MapPane';
 import { SettingsView } from './components/SettingsView';
 import { parseDxfString } from './lib/dxfParser';
+import { buildGcpCsv, downloadTextFile, parseGcpCsv } from './lib/exporters';
 import { solveGeoreference, transformEntities } from './lib/georefMath';
 import { SAMPLE_DATASETS, type SampleDataset } from './lib/sampleDxf';
 import type {
@@ -79,6 +80,7 @@ export function App() {
   const [pendingCadPoint, setPendingCadPoint] = useState<Point2D | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const gcpCsvInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
@@ -135,6 +137,42 @@ export function App() {
       else next.add(layer);
       return next;
     });
+  };
+
+  const handleSetAllLayers = (checked: boolean) => {
+    if (!dxf) return;
+    setVisibleLayers(checked ? new Set(dxf.layers) : new Set());
+  };
+
+  const handleEditGcpCoord = (
+    id: string,
+    field: 'cadX' | 'cadY' | 'lat' | 'lng',
+    raw: string,
+  ) => {
+    const val = Number.parseFloat(raw);
+    if (!Number.isFinite(val)) return;
+    setGcps((prev) =>
+      prev.map((g) => {
+        if (g.id !== id) return g;
+        if (field === 'cadX') return { ...g, cad: { ...g.cad, x: val } };
+        if (field === 'cadY') return { ...g, cad: { ...g.cad, y: val } };
+        if (field === 'lat' && val >= -90 && val <= 90) return { ...g, map: { ...g.map, lat: val } };
+        if (field === 'lng' && val >= -180 && val <= 180) return { ...g, map: { ...g.map, lng: val } };
+        return g;
+      }),
+    );
+  };
+
+  const handleImportGcpCsv = async (file: File) => {
+    const text = await file.text();
+    const parsed = parseGcpCsv(text);
+    if (parsed.length === 0) {
+      setErrorMsg('No valid GCP rows found. Expected CSV: label,cad_x,cad_y,lat,lng');
+      return;
+    }
+    setGcps(parsed);
+    setPickMode('idle');
+    setErrorMsg(null);
   };
 
   const handleStartAddGcp = () => {
@@ -404,21 +442,56 @@ export function App() {
             <div className="gcp-dock-head">
               <div className="gcp-dock-title">
                 <strong>Ground Control Points ({activeCount}/{gcps.length} active)</strong>
-                <span className="muted-text">Drag map pins to refine alignment in real time.</span>
+                <span className="muted-text">Drag map pins or type exact surveyed coordinates.</span>
               </div>
-              {gcps.length > 0 && (
+              <div className="gcp-dock-actions">
+                <input
+                  ref={gcpCsvInputRef}
+                  type="file"
+                  accept=".csv,.txt"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleImportGcpCsv(f);
+                    e.target.value = '';
+                  }}
+                />
                 <button
                   type="button"
                   className="btn tiny"
-                  onClick={() => {
-                    setGcps([]);
-                    setPendingCadPoint(null);
-                    setPickMode('cad');
-                  }}
+                  onClick={() => gcpCsvInputRef.current?.click()}
                 >
-                  Clear All
+                  Import CSV
                 </button>
-              )}
+                {gcps.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn tiny"
+                      onClick={() =>
+                        downloadTextFile(
+                          buildGcpCsv(gcps),
+                          `${(dxf?.fileName || 'drawing').replace(/\.dxf$/i, '')}_gcps.csv`,
+                          'text/csv;charset=utf-8',
+                        )
+                      }
+                    >
+                      Export CSV
+                    </button>
+                    <button
+                      type="button"
+                      className="btn tiny"
+                      onClick={() => {
+                        setGcps([]);
+                        setPendingCadPoint(null);
+                        setPickMode('cad');
+                      }}
+                    >
+                      Clear All
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             {solution && solution.warnings.length > 0 && (
@@ -464,10 +537,44 @@ export function App() {
                             <span className="pin-chip">P{idx + 1}</span> {g.label}
                           </td>
                           <td className="mono">
-                            {g.cad.x.toFixed(2)}, {g.cad.y.toFixed(2)}
+                            <div className="coord-pair">
+                              <input
+                                type="number"
+                                step="any"
+                                className="coord-input"
+                                aria-label={`${g.label} CAD X`}
+                                value={Number(g.cad.x.toFixed(3))}
+                                onChange={(e) => handleEditGcpCoord(g.id, 'cadX', e.target.value)}
+                              />
+                              <input
+                                type="number"
+                                step="any"
+                                className="coord-input"
+                                aria-label={`${g.label} CAD Y`}
+                                value={Number(g.cad.y.toFixed(3))}
+                                onChange={(e) => handleEditGcpCoord(g.id, 'cadY', e.target.value)}
+                              />
+                            </div>
                           </td>
                           <td className="mono">
-                            {g.map.lat.toFixed(6)}, {g.map.lng.toFixed(6)}
+                            <div className="coord-pair">
+                              <input
+                                type="number"
+                                step="0.00001"
+                                className="coord-input wide"
+                                aria-label={`${g.label} Latitude`}
+                                value={Number(g.map.lat.toFixed(6))}
+                                onChange={(e) => handleEditGcpCoord(g.id, 'lat', e.target.value)}
+                              />
+                              <input
+                                type="number"
+                                step="0.00001"
+                                className="coord-input wide"
+                                aria-label={`${g.label} Longitude`}
+                                value={Number(g.map.lng.toFixed(6))}
+                                onChange={(e) => handleEditGcpCoord(g.id, 'lng', e.target.value)}
+                              />
+                            </div>
                           </td>
                           <td className="mono">
                             {res ? `${res.radialErrorM.toFixed(3)} m` : '—'}
@@ -498,6 +605,7 @@ export function App() {
           dxf={dxf}
           visibleLayers={visibleLayers}
           onToggleLayer={handleToggleLayer}
+          onSetAllLayers={handleSetAllLayers}
           gcps={gcps}
           solution={solution}
           transformedEntities={transformedEntities}

@@ -2,17 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { parseDxfString } from '../dxfParser';
 import {
   buildAuditReportJson,
+  buildGcpCsv,
   buildGeoJson,
+  buildGeorefDxf,
   buildKml,
+  buildPrjUtm,
   buildPrjWebMercator,
   buildPrjWgs84,
   buildWorldFile,
+  parseGcpCsv,
 } from '../exporters';
 import {
   computeWebMercatorWorldFile,
   detectUtmZone,
   inferCadUnitFromScale,
   latLngToLocalMeters,
+  latLngToUtm,
   latLngToWebMercator,
   localMetersToLatLng,
   solveGeoreference,
@@ -78,6 +83,22 @@ describe('dxfParser', () => {
     expect(parsed.entities[0].closed).toBe(true);
     expect(parsed.entities[1].points.length).toBeGreaterThan(6);
     expect(parsed.entities[2].points.length).toBeGreaterThan(4);
+  });
+
+  it('parses ELLIPSE and SPLINE entities into smooth polylines', () => {
+    const dxf = [
+      '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'ELLIPSE', '8', 'ROADS', '10', '50', '20', '50', '11', '20', '21', '0', '40', '0.5', '41', '0', '42', '6.283185',
+      '0', 'SPLINE', '8', 'CONTOUR', '70', '0', '11', '0', '21', '0', '11', '10', '21', '15', '11', '25', '21', '5',
+      '0', 'ENDSEC', '0', 'EOF',
+    ].join('\n');
+    const parsed = parseDxfString(dxf, 'curves_p0.dxf');
+    expect(parsed.entities).toHaveLength(2);
+    expect(parsed.entities[0].kind).toBe('ELLIPSE');
+    expect(parsed.entities[0].closed).toBe(true);
+    expect(parsed.entities[0].points.length).toBeGreaterThan(20);
+    expect(parsed.entities[1].kind).toBe('SPLINE');
+    expect(parsed.entities[1].points.length).toBeGreaterThan(8);
   });
 
   it('rejects AutoCAD Binary DXF cleanly', () => {
@@ -210,5 +231,25 @@ describe('exporters', () => {
     const audit = JSON.parse(buildAuditReportJson(parsed.fileName, sample.demoGcps, sol));
     expect(audit.recommendedUtmZone).toContain('EPSG:32645');
     expect(audit.groundControlPoints).toHaveLength(3);
+
+    // P0: Georeferenced UTM DXF export round-trips cleanly through parseDxfString
+    const utm = latLngToUtm(sol.origin);
+    expect(utm.epsg).toBe(32645);
+    expect(utm.easting).toBeGreaterThan(300000);
+    expect(utm.northing).toBeGreaterThan(2000000);
+
+    const georefDxf = buildGeorefDxf(transformed, sol);
+    expect(georefDxf).toContain('$INSUNITS\n70\n6');
+    const reparsed = parseDxfString(georefDxf, 'out_utm.dxf');
+    expect(reparsed.entities.length).toBe(transformed.length);
+    expect(reparsed.looksLocalGrid).toBe(false);
+
+    expect(buildPrjUtm({ zone: 45, hemisphere: 'N', epsg: 32645 })).toContain('WGS_1984_UTM_Zone_45N');
+
+    // P0: GCP CSV export & import round-trip
+    const csv = buildGcpCsv(sample.demoGcps);
+    const loadedGcps = parseGcpCsv(csv);
+    expect(loadedGcps).toHaveLength(sample.demoGcps.length);
+    expect(loadedGcps[0].map.lat).toBeCloseTo(sample.demoGcps[0].map.lat, 5);
   });
 });

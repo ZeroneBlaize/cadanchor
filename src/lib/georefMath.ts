@@ -68,6 +68,66 @@ export function detectUtmZone(pt: LatLng): { zone: number; hemisphere: 'N' | 'S'
   return { zone, hemisphere, epsg };
 }
 
+/**
+ * Forward WGS84 -> UTM Transverse Mercator projection (Snyder / Karney series,
+ * sub-millimeter precision within zone) returning Easting/Northing in meters.
+ */
+export function latLngToUtm(
+  pt: LatLng,
+  forcedZone?: { zone: number; hemisphere: 'N' | 'S' },
+): { easting: number; northing: number; zone: number; hemisphere: 'N' | 'S'; epsg: number } {
+  const z = forcedZone ?? detectUtmZone(pt);
+  const k0 = 0.9996;
+  const e2 = WGS84_E2;
+  const ePrime2 = e2 / (1 - e2);
+
+  const phi = pt.lat * DEG2RAD;
+  const lonOrigin = ((z.zone - 1) * 6 - 180 + 3) * DEG2RAD;
+  const lam = pt.lng * DEG2RAD;
+
+  const sinPhi = Math.sin(phi);
+  const cosPhi = Math.cos(phi);
+  const tanPhi = Math.tan(phi);
+
+  const N = WGS84_A / Math.sqrt(1 - e2 * sinPhi * sinPhi);
+  const T = tanPhi * tanPhi;
+  const C = ePrime2 * cosPhi * cosPhi;
+  const A = cosPhi * (lam - lonOrigin);
+
+  const e4 = e2 * e2;
+  const e6 = e4 * e2;
+  const M =
+    WGS84_A *
+    ((1 - e2 / 4 - (3 * e4) / 64 - (5 * e6) / 256) * phi -
+      ((3 * e2) / 8 + (3 * e4) / 32 + (45 * e6) / 1024) * Math.sin(2 * phi) +
+      ((15 * e4) / 256 + (45 * e6) / 1024) * Math.sin(4 * phi) -
+      ((35 * e6) / 3072) * Math.sin(6 * phi));
+
+  const easting =
+    k0 *
+      N *
+      (A +
+        ((1 - T + C) * A ** 3) / 6 +
+        ((5 - 18 * T + T * T + 72 * C - 58 * ePrime2) * A ** 5) / 120) +
+    500000.0;
+
+  let northing =
+    k0 *
+    (M +
+      N *
+        tanPhi *
+        ((A * A) / 2 +
+          ((5 - T + 9 * C + 4 * C * C) * A ** 4) / 24 +
+          ((61 - 58 * T + T * T + 600 * C - 330 * ePrime2) * A ** 6) / 720));
+
+  if (z.hemisphere === 'S') {
+    northing += 10000000.0;
+  }
+
+  const epsg = (z.hemisphere === 'N' ? 32600 : 32700) + z.zone;
+  return { easting, northing, zone: z.zone, hemisphere: z.hemisphere, epsg };
+}
+
 /** Solve a 3x3 linear system A*x = b via Gaussian elimination with partial pivoting. */
 function solve3x3(A: number[][], b: number[]): [number, number, number] | null {
   const M = [

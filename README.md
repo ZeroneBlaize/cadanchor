@@ -4,7 +4,7 @@
 
 **Live App:** https://zeroneblaize.github.io/cadanchor/
 
-CADAnchor is a browser-local **2-point CAD (`.dxf`) georeferencer and CRS repair studio**. Drop any unreferenced local `(0, 0)` engineering or architectural `.dxf` drawing, snap 2 or more Ground Control Points (GCPs) onto real-world corners on a live map, inspect per-point residual errors in meters, and export clean **WGS84 GeoJSON**, **Google Earth KML**, **QGIS World Files (`.wld`)**, **Projection files (`.prj`)**, and a reproducible **JSON audit report**.
+CADAnchor is a browser-local **2-point CAD (`.dxf`) georeferencer and CRS repair studio**. Drop any unreferenced local `(0, 0)` engineering or architectural `.dxf` drawing, snap 2 or more Ground Control Points (GCPs) onto real-world corners (or type/import surveyed CSV coordinates), inspect per-point residual errors in meters, filter CAD layers, and export a **georeferenced UTM `.dxf` (`$INSUNITS=6`)**, **UTM `.prj`**, **WGS84 GeoJSON**, **Google Earth KML**, **QGIS World Files (`.wld`)**, and a reproducible **JSON audit report**.
 
 Everything runs 100% client-side in your browser — zero server uploads, zero API keys, and zero desktop QGIS install required.
 
@@ -16,9 +16,9 @@ Most site plans, building footprints, and survey sketches exported from AutoCAD 
 
 CADAnchor closes that gap in three steps:
 
-1. **Drop any ASCII `.dxf`** — parses `LINE`, `LWPOLYLINE` (with bulge arcs & closed flags), `POLYLINE`/`VERTEX`, `CIRCLE`, `ARC`, `POINT`, `TEXT`/`MTEXT`, and `BLOCKS`/`INSERT` transforms locally.
-2. **Pair 2+ Ground Control Points** — magnetic vertex snapping locks onto exact CAD building corners or survey monuments (`BM-1`, `BM-2`, ...), paired against OpenStreetMap Monochrome, Street, Esri Satellite, or Dark basemaps. Drag any map pin to fine-tune alignment in real time.
-3. **Solve & Export** — computes exact **Helmert 4-parameter similarity** (`2+` GCPs) or **Affine 6-parameter** (`3+` GCPs) least-squares fits in a true **WGS84 local tangent metric plane (ENU)**, reports per-point radial residuals and total RMSE in meters, infers drawing units (`Meters`, `Feet`, `Millimeters`, `Inches`), and exports GIS-ready files.
+1. **Drop any ASCII `.dxf`** — parses `LINE`, `LWPOLYLINE` (with bulge arcs & closed flags), `POLYLINE`/`VERTEX`, `CIRCLE`, `ARC`, `ELLIPSE`, `SPLINE`, `POINT`, `TEXT`/`MTEXT`, and `BLOCKS`/`INSERT` transforms locally.
+2. **Pair 2+ Ground Control Points** — magnetic vertex snapping locks onto exact CAD building corners or survey monuments (`BM-1`, `BM-2`, ...), paired against OpenStreetMap Monochrome, Street, Esri Satellite, or Dark basemaps. Drag any map pin, type exact surveyed `CAD X/Y` & `Lat/Lng` coordinates directly, or import/export a `gcps.csv` table.
+3. **Solve & Export** — computes exact **Helmert 4-parameter similarity** (`2+` GCPs) or **Affine 6-parameter** (`3+` GCPs) least-squares fits in a true **WGS84 local tangent metric plane (ENU)**, reports per-point radial residuals and total RMSE in meters, infers drawing units (`Meters`, `Feet`, `Millimeters`, `Inches`), filters layers (`All`/`None`), and exports **Georeferenced UTM `.dxf`**, **UTM `.prj`**, **GeoJSON**, **KML**, and **QGIS `.wld`**.
 
 ---
 

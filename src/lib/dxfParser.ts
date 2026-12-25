@@ -98,6 +98,72 @@ function tessellateBulge(p1: Point2D, p2: Point2D, bulge: number): Point2D[] {
   return out;
 }
 
+function tessellateEllipse(
+  cx: number,
+  cy: number,
+  mx: number,
+  my: number,
+  ratio: number,
+  startParam: number,
+  endParam: number,
+  segments = 48,
+): Point2D[] {
+  const majorLen = Math.hypot(mx, my);
+  if (majorLen < 1e-9) return [{ x: cx, y: cy }];
+  const minorRatio = Math.max(1e-4, Math.min(10, ratio));
+  // Minor axis is major axis rotated +90 deg scaled by ratio
+  const nx = -my * minorRatio;
+  const ny = mx * minorRatio;
+  let sweep = endParam - startParam;
+  while (sweep <= 0) sweep += 2 * Math.PI;
+  const steps = Math.max(8, Math.round((sweep / (2 * Math.PI)) * segments));
+  const pts: Point2D[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = startParam + (sweep * i) / steps;
+    const cosT = Math.cos(t);
+    const sinT = Math.sin(t);
+    pts.push({
+      x: cx + mx * cosT + nx * sinT,
+      y: cy + my * cosT + ny * sinT,
+    });
+  }
+  return pts;
+}
+
+function evaluateSplinePoints(pts: Point2D[], closed: boolean): Point2D[] {
+  if (pts.length <= 2) return pts;
+  // Smooth Catmull-Rom / uniform cubic interpolation across control/fit points
+  const src = closed ? [...pts, pts[0]] : pts;
+  const out: Point2D[] = [];
+  const subs = 6;
+  for (let i = 0; i < src.length - 1; i++) {
+    const p0 = src[Math.max(0, i - 1)];
+    const p1 = src[i];
+    const p2 = src[i + 1];
+    const p3 = src[Math.min(src.length - 1, i + 2)];
+    for (let s = 0; s < subs; s++) {
+      const t = s / subs;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x =
+        0.5 *
+        (2 * p1.x +
+          (-p0.x + p2.x) * t +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+      const y =
+        0.5 *
+        (2 * p1.y +
+          (-p0.y + p2.y) * t +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+      out.push({ x, y });
+    }
+  }
+  out.push(src[src.length - 1]);
+  return out;
+}
+
 function cleanMText(raw: string): string {
   return raw
     .replace(/\\P/g, ' ')
@@ -249,6 +315,50 @@ function parseEntityStream(
       const endDeg = num(getFirst(51));
       const pts = tessellateArc(cx, cy, r, startDeg, endDeg, 48);
       entities.push({ id: nextId(), kind: 'ARC', layer, points: pts, closed: false, colorIndex });
+      i = j;
+      continue;
+    }
+
+    if (type === 'ELLIPSE') {
+      const cx = num(getFirst(10));
+      const cy = num(getFirst(20));
+      const mx = num(getFirst(11), 1);
+      const my = num(getFirst(21), 0);
+      const ratio = num(getFirst(40), 1);
+      const startParam = num(getFirst(41), 0);
+      const endParam = num(getFirst(42), Math.PI * 2);
+      const isClosed = Math.abs(endParam - startParam - Math.PI * 2) < 1e-3 || Math.abs(endParam - startParam) < 1e-3;
+      const pts = tessellateEllipse(cx, cy, mx, my, ratio, startParam, endParam, 48);
+      entities.push({ id: nextId(), kind: 'ELLIPSE', layer, points: pts, closed: isClosed, colorIndex });
+      i = j;
+      continue;
+    }
+
+    if (type === 'SPLINE') {
+      const flag = Number.parseInt(getFirst(70) || '0', 10);
+      const closed = (flag & 1) === 1;
+      const fitPts: Point2D[] = [];
+      const ctrlPts: Point2D[] = [];
+      let fx: number | null = null;
+      let cx: number | null = null;
+      for (const p of slice) {
+        if (p.code === 11) {
+          fx = num(p.value);
+        } else if (p.code === 21 && fx !== null) {
+          fitPts.push({ x: fx, y: num(p.value) });
+          fx = null;
+        } else if (p.code === 10) {
+          cx = num(p.value);
+        } else if (p.code === 20 && cx !== null) {
+          ctrlPts.push({ x: cx, y: num(p.value) });
+          cx = null;
+        }
+      }
+      const rawPts = fitPts.length >= 2 ? fitPts : ctrlPts;
+      if (rawPts.length >= 2) {
+        const pts = evaluateSplinePoints(rawPts, closed);
+        entities.push({ id: nextId(), kind: 'SPLINE', layer, points: pts, closed, colorIndex });
+      }
       i = j;
       continue;
     }

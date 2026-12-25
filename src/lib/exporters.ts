@@ -1,5 +1,5 @@
 import type { GeorefSolution, GroundControlPoint, TransformedEntity } from '../types/cad';
-import { computeWebMercatorWorldFile, detectUtmZone } from './georefMath';
+import { computeWebMercatorWorldFile, detectUtmZone, latLngToUtm } from './georefMath';
 
 function xmlEscape(text: string): string {
   return text
@@ -174,6 +174,139 @@ export function buildPrjWgs84(): string {
 
 export function buildPrjWebMercator(): string {
   return 'PROJCS["WGS_1984_Web_Mercator_Auxiliary_Sphere",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Mercator_Auxiliary_Sphere"],PARAMETER["False_Easting",0.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",0.0],PARAMETER["Standard_Parallel_1",0.0],PARAMETER["Auxiliary_Sphere_Type",0.0],UNIT["Meter",1.0]]\n';
+}
+
+export function buildPrjUtm(utm: { zone: number; hemisphere: 'N' | 'S'; epsg: number }): string {
+  const cm = (utm.zone - 1) * 6 - 180 + 3;
+  const falseNorthing = utm.hemisphere === 'S' ? '10000000.0' : '0.0';
+  return `PROJCS["WGS_1984_UTM_Zone_${utm.zone}${utm.hemisphere}",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",${falseNorthing}],PARAMETER["Central_Meridian",${cm.toFixed(1)}],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]\n`;
+}
+
+/**
+ * Build a clean ASCII DXF (AC1015 / R2000) written directly in UTM metric coordinates
+ * (EPSG:326xx / 327xx) with $INSUNITS = 6 (Meters) for direct AutoCAD / Civil 3D / QGIS import.
+ */
+export function buildGeorefDxf(
+  entities: TransformedEntity[],
+  solution: GeorefSolution,
+): string {
+  const utm = detectUtmZone(solution.origin);
+  const projected = entities.map((e) => ({
+    ...e,
+    utmPts: e.coords.map((c) => {
+      const u = latLngToUtm(c, utm);
+      return { x: u.easting, y: u.northing };
+    }),
+  }));
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const e of projected) {
+    for (const p of e.utmPts) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+  }
+  if (!Number.isFinite(minX)) {
+    minX = 0;
+    minY = 0;
+    maxX = 0;
+    maxY = 0;
+  }
+
+  const lines: string[] = [
+    '999',
+    `Georeferenced by CADAnchor | CRS: EPSG:${utm.epsg} (WGS84 UTM ${utm.zone}${utm.hemisphere}) | RMSE: ${solution.rmseMeters.toFixed(3)} m`,
+    '0', 'SECTION',
+    '2', 'HEADER',
+    '9', '$ACADVER', '1', 'AC1015',
+    '9', '$INSUNITS', '70', '6',
+    '9', '$EXTMIN', '10', minX.toFixed(4), '20', minY.toFixed(4), '30', '0.0',
+    '9', '$EXTMAX', '10', maxX.toFixed(4), '20', maxY.toFixed(4), '30', '0.0',
+    '0', 'ENDSEC',
+    '0', 'SECTION',
+    '2', 'ENTITIES',
+  ];
+
+  for (const e of projected) {
+    if (e.utmPts.length === 0) continue;
+    const layer = (e.layer || '0').replace(/[\r\n]/g, ' ');
+    if (e.kind === 'POINT' || (e.utmPts.length === 1 && e.kind !== 'TEXT')) {
+      const p = e.utmPts[0];
+      lines.push('0', 'POINT', '8', layer, '10', p.x.toFixed(4), '20', p.y.toFixed(4), '30', '0.0');
+    } else if (e.kind === 'TEXT') {
+      const p = e.utmPts[0];
+      const txt = (e.text || '').replace(/[\r\n]/g, ' ');
+      lines.push(
+        '0', 'TEXT', '8', layer,
+        '10', p.x.toFixed(4), '20', p.y.toFixed(4), '30', '0.0',
+        '40', '2.5',
+        '1', txt,
+      );
+    } else if (e.utmPts.length === 2 && !e.closed) {
+      const [p1, p2] = e.utmPts;
+      lines.push(
+        '0', 'LINE', '8', layer,
+        '10', p1.x.toFixed(4), '20', p1.y.toFixed(4), '30', '0.0',
+        '11', p2.x.toFixed(4), '21', p2.y.toFixed(4), '31', '0.0',
+      );
+    } else {
+      lines.push(
+        '0', 'LWPOLYLINE', '8', layer,
+        '90', String(e.utmPts.length),
+        '70', e.closed ? '1' : '0',
+      );
+      for (const p of e.utmPts) {
+        lines.push('10', p.x.toFixed(4), '20', p.y.toFixed(4));
+      }
+    }
+  }
+
+  lines.push('0', 'ENDSEC', '0', 'EOF', '');
+  return lines.join('\n');
+}
+
+export function buildGcpCsv(gcps: GroundControlPoint[]): string {
+  const header = 'label,cad_x,cad_y,lat,lng,enabled';
+  const rows = gcps.map((g) => {
+    const safeLabel = g.label.includes(',') ? `"${g.label.replace(/"/g, '""')}"` : g.label;
+    return `${safeLabel},${g.cad.x.toFixed(4)},${g.cad.y.toFixed(4)},${g.map.lat.toFixed(7)},${g.map.lng.toFixed(7)},${g.enabled}`;
+  });
+  return `${[header, ...rows].join('\n')}\n`;
+}
+
+export function parseGcpCsv(raw: string): GroundControlPoint[] {
+  const lines = raw
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const out: GroundControlPoint[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const parts = lines[i].split(',').map((s) => s.trim().replace(/^"|"$/g, ''));
+    if (parts.length < 5) continue;
+    const cadX = Number.parseFloat(parts[1]);
+    const cadY = Number.parseFloat(parts[2]);
+    const lat = Number.parseFloat(parts[3]);
+    const lng = Number.parseFloat(parts[4]);
+    if (!Number.isFinite(cadX) || !Number.isFinite(cadY) || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      continue;
+    }
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) continue;
+    const enabled = parts[5] !== undefined ? parts[5].toLowerCase() !== 'false' : true;
+    out.push({
+      id: `gcp_csv_${Date.now()}_${i}`,
+      label: parts[0] || `P${out.length + 1}`,
+      cad: { x: cadX, y: cadY },
+      map: { lat, lng },
+      enabled,
+    });
+  }
+  return out;
 }
 
 export function buildAuditReportJson(
