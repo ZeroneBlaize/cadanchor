@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CADAnchor — Browser-Local DXF Georeferencer</title>
+    <meta
+      name="description"
+      content="Georeference unreferenced local CAD (.dxf) drawings directly in your browser using 2+ ground control points, live Helmert/Affine least-squares fitting, and WGS84 GeoJSON, KML, WLD & PRJ export."
+    />
+    <meta property="og:title" content="CADAnchor — Browser-Local DXF Georeferencer" />
+    <meta
+      property="og:description"
+      content="Drop any local (0,0) CAD .dxf, pin 2+ control points on a live map, inspect RMS residuals in meters, and export GeoJSON, KML, QGIS .wld & .prj — 100% client-side."
+    />
+    <meta property="og:image" content="og-image.png" />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#18181b" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
