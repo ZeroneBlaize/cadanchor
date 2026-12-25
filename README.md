@@ -40,7 +40,7 @@ CADAnchor closes that gap in three steps:
 - **True Local Tangent Plane (`src/lib/georefMath.ts`):** Target WGS84 GCPs are projected into a local metric East-North plane using exact WGS84 meridian ($M$) and prime vertical ($N$) radii of curvature at the GCP centroid — avoiding the longitude foreshortening distortion caused by fitting directly in raw degrees.
 - **Helmert 4-Parameter Similarity (`2+` GCPs):** Preserves right angles and uniform aspect ratio ($E = a x - b y + t_x$, $N = b x + a y + t_y$). Best for rigid CAD plans drafted to scale.
 - **Affine 6-Parameter Least Squares (`3+` GCPs):** Solves normal equations via 3×3 partial-pivoting Gaussian elimination to absorb differential X/Y stretch or paper scan shear, with automatic collinearity/singularity detection and mirror-determinant warnings.
-- **QGIS Interoperability:** Generates a 6-line Web Mercator (`EPSG:3857`) `.wld` file plus matching `.prj` so you can drop the world file directly beside the original `.dxf` in QGIS.
+- **QGIS Interoperability:** Generates both a distortion-free **Auto-UTM (`EPSG:326xx/327xx`) `.wld` + `.prj` pair** and a Web Mercator (`EPSG:3857`) `.wld` + `.prj` pair so you can drop the world file directly beside the original `.dxf` in QGIS or ArcGIS.
 
 ---
 

@@ -1,5 +1,5 @@
 import type { GeorefSolution, GroundControlPoint, TransformedEntity } from '../types/cad';
-import { computeWebMercatorWorldFile, detectUtmZone, latLngToUtm } from './georefMath';
+import { computeUtmWorldFile, computeWebMercatorWorldFile, detectUtmZone, latLngToUtm } from './georefMath';
 
 function xmlEscape(text: string): string {
   return text
@@ -158,6 +158,18 @@ ${folders.join('\n')}
 
 export function buildWorldFile(solution: GeorefSolution): string {
   const w = computeWebMercatorWorldFile(solution);
+  return [
+    w.A.toFixed(10),
+    w.D.toFixed(10),
+    w.B.toFixed(10),
+    w.E.toFixed(10),
+    w.C.toFixed(6),
+    w.F.toFixed(6),
+  ].join('\n') + '\n';
+}
+
+export function buildUtmWorldFile(solution: GeorefSolution): string {
+  const w = computeUtmWorldFile(solution);
   return [
     w.A.toFixed(10),
     w.D.toFixed(10),

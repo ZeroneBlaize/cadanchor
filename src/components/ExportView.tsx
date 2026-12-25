@@ -8,6 +8,7 @@ import {
   buildPrjUtm,
   buildPrjWebMercator,
   buildPrjWgs84,
+  buildUtmWorldFile,
   buildWorldFile,
   downloadTextFile,
 } from '../lib/exporters';
@@ -24,7 +25,7 @@ interface ExportViewProps {
   transformedEntities: TransformedEntity[];
 }
 
-type FormatTab = 'dxf' | 'geojson' | 'kml' | 'wld' | 'prj' | 'audit';
+type FormatTab = 'dxf' | 'geojson' | 'kml' | 'wldUtm' | 'wld' | 'prj' | 'audit';
 
 export function ExportView({
   dxf,
@@ -62,9 +63,15 @@ export function ExportView({
         mime: 'application/vnd.google-earth.kml+xml;charset=utf-8',
         content: buildKml(transformedEntities, solution, dxf.fileName),
       },
+      wldUtm: {
+        label: `UTM .wld (EPSG:${utmZone.epsg})`,
+        fileName: `${baseName}_utm${utmZone.zone}${utmZone.hemisphere}.wld`,
+        mime: 'text/plain;charset=utf-8',
+        content: buildUtmWorldFile(solution),
+      },
       wld: {
-        label: 'QGIS World File (.wld)',
-        fileName: `${baseName}.wld`,
+        label: 'Web Mercator .wld',
+        fileName: `${baseName}_3857.wld`,
         mime: 'text/plain;charset=utf-8',
         content: buildWorldFile(solution),
       },
@@ -179,6 +186,13 @@ export function ExportView({
               onClick={() => downloadTextFile(outputs.dxf.content, outputs.dxf.fileName, outputs.dxf.mime)}
             >
               <Download size={14} /> Download Georef DXF (UTM)
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => downloadTextFile(outputs.wldUtm.content, outputs.wldUtm.fileName, outputs.wldUtm.mime)}
+            >
+              <Download size={14} /> Download UTM .wld (EPSG:{utm.epsg})
             </button>
             <button
               type="button"

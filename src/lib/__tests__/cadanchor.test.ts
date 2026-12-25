@@ -9,10 +9,12 @@ import {
   buildPrjUtm,
   buildPrjWebMercator,
   buildPrjWgs84,
+  buildUtmWorldFile,
   buildWorldFile,
   parseGcpCsv,
 } from '../exporters';
 import {
+  computeUtmWorldFile,
   computeWebMercatorWorldFile,
   detectUtmZone,
   inferCadUnitFromScale,
@@ -245,6 +247,14 @@ describe('exporters', () => {
     expect(reparsed.looksLocalGrid).toBe(false);
 
     expect(buildPrjUtm({ zone: 45, hemisphere: 'N', epsg: 32645 })).toContain('WGS_1984_UTM_Zone_45N');
+
+    // P1: Auto-UTM .wld matrix matches exact UTM projection without Web Mercator scale distortion
+    const utmWld = computeUtmWorldFile(sol);
+    const samplePt = { x: 82, y: 46 };
+    const expectedUtm = latLngToUtm(transformCadPoint(samplePt, sol), { zone: utmWld.zone, hemisphere: utmWld.hemisphere });
+    expect(utmWld.A * samplePt.x + utmWld.B * samplePt.y + utmWld.C).toBeCloseTo(expectedUtm.easting, 2);
+    expect(utmWld.D * samplePt.x + utmWld.E * samplePt.y + utmWld.F).toBeCloseTo(expectedUtm.northing, 2);
+    expect(buildUtmWorldFile(sol).trim().split('\n')).toHaveLength(6);
 
     // P0: GCP CSV export & import round-trip
     const csv = buildGcpCsv(sample.demoGcps);

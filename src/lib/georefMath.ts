@@ -409,3 +409,36 @@ export function computeWebMercatorWorldFile(sol: GeorefSolution): {
     F: p0.y,
   };
 }
+
+/**
+ * Compute a 6-line QGIS/ArcGIS world file (.wld) mapping CAD (x, y) directly into
+ * local WGS84 UTM metric coordinates (EPSG:326xx / 327xx) without Web Mercator scale distortion.
+ */
+export function computeUtmWorldFile(sol: GeorefSolution): {
+  A: number;
+  D: number;
+  B: number;
+  E: number;
+  C: number;
+  F: number;
+  zone: number;
+  hemisphere: 'N' | 'S';
+  epsg: number;
+} {
+  const utm = detectUtmZone(sol.origin);
+  const p0 = latLngToUtm(transformCadPoint({ x: 0, y: 0 }, sol), utm);
+  const px = latLngToUtm(transformCadPoint({ x: 1, y: 0 }, sol), utm);
+  const py = latLngToUtm(transformCadPoint({ x: 0, y: 1 }, sol), utm);
+
+  return {
+    A: px.easting - p0.easting,
+    D: px.northing - p0.northing,
+    B: py.easting - p0.easting,
+    E: py.northing - p0.northing,
+    C: p0.easting,
+    F: p0.northing,
+    zone: utm.zone,
+    hemisphere: utm.hemisphere,
+    epsg: utm.epsg,
+  };
+}
