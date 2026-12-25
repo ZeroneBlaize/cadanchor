@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/cadcanvas.tsx","./src/components/exportview.tsx","./src/components/mappane.tsx","./src/components/settingsview.tsx","./src/lib/dxfparser.ts","./src/lib/exporters.ts","./src/lib/georefmath.ts","./src/lib/sampledxf.ts","./src/lib/__tests__/cadanchor.test.ts","./src/types/cad.ts"],"version":"5.9.3"}
