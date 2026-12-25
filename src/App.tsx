@@ -237,7 +237,16 @@ export function App() {
           <button
             type="button"
             className="icon-btn"
-            onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
+            onClick={() => {
+              const nextTheme = settings.theme === 'light' ? 'dark' : 'light';
+              const nextBasemap =
+                nextTheme === 'dark' && settings.basemap === 'positron'
+                  ? 'dark'
+                  : nextTheme === 'light' && settings.basemap === 'dark'
+                    ? 'positron'
+                    : settings.basemap;
+              updateSettings({ theme: nextTheme, basemap: nextBasemap });
+            }}
             title="Toggle theme"
             aria-label="Toggle light and dark theme"
           >
